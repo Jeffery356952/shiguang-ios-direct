@@ -1,0 +1,58 @@
+name: Build direct-H5 IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build unsigned app (direct H5 shell)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ShiguangApp.xcodeproj \
+            -target ShiguangApp \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$PWD/build/Release-iphoneos/ShiguangApp.app"
+          test -d "$APP"
+          # The shell loads the H5 from the server directly; no bundled client.
+          rm -rf "$APP/client"
+          mkdir -p Payload
+          rm -rf Payload/ShiguangApp.app
+          mv "$APP" Payload/ShiguangApp.app
+          zip -qry ShiguangDabaozha-direct.ipa Payload
+          rm -rf Payload
+          ls -lh ShiguangDabaozha-direct.ipa
+
+      - name: Publish IPA release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: direct-ipa-${{ github.run_number }}
+          name: 时光大爆炸 直连H5 IPA ${{ github.run_number }}
+          body: 直接加载 http://43.143.67.119/ 的未签名壳子 IPA，无本地代理。
+          files: ShiguangDabaozha-direct.ipa
+          fail_on_unmatched_files: true
